@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>俄罗斯方块 - 作者 许钦云</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'SimHei', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .game-container {
+            display: flex;
+            gap: 20px;
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .game-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #gameCanvas {
+            border: 3px solid #333;
+            border-radius: 5px;
+            background: white;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 180px;
+        }
+
+        .sidebar h1 {
+            font-size: 24px;
+            color: #333;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .sidebar h2 {
+            font-size: 16px;
+            color: #666;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .info-box {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .info-label {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        #nextCanvas {
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            margin: 0 auto;
+            display: block;
+            background: white;
+        }
+
+        .pause-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .pause-btn:hover {
+            background: #45a049;
+            transform: translateY(-2px);
+        }
+
+        .pause-btn.paused {
+            background: #f44336;
+        }
+
+        .pause-btn.paused:hover {
+            background: #da190b;
+        }
+
+        .controls {
+            background: #f9f9f9;
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+        .controls h3 {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .controls p {
+            font-size: 12px;
+            color: #666;
+            margin: 5px 0;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            border-radius: 20px;
+            z-index: 10;
+        }
+
+        .overlay h2 {
+            font-size: 48px;
+            margin-bottom: 20px;
+        }
+
+        .overlay button {
+            background: white;
+            color: #333;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+            margin-top: 20px;
+        }
+
+        .overlay button:hover {
+            background: #f0f0f0;
+            transform: scale(1.05);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="game-area">
+            <canvas id="gameCanvas" width="300" height="600"></canvas>
+            <div id="gameOverlay" class="overlay">
+                <h2 id="overlayTitle">按任意键开始游戏</h2>
+                <button id="startBtn">开始游戏</button>
+            </div>
+        </div>
+        <div class="sidebar">
+            <h1>俄罗斯方块</h1>
+            <h2>作者 许钦云</h2>
+            <div class="info-box">
+                <div class="info-label">分数</div>
+                <div class="info-value" id="score">0</div>
+            </div>
+            <div class="info-box">
+                <div class="info-label">等级</div>
+                <div class="info-value" id="level">1</div>
+            </div>
+            <div class="info-box">
+                <div class="info-label">下一个</div>
+                <canvas id="nextCanvas" width="120" height="120"></canvas>
+            </div>
+            <button class="pause-btn" id="pauseBtn">暂停</button>
+            <div class="controls">
+                <h3>操作说明</h3>
+                <p>← → : 左右移动</p>
+                <p>↑ : 旋转</p>
+                <p>↓ : 加速下落</p>
+                <p>空格 : 暂停/继续</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const nextCanvas = document.getElementById('nextCanvas');
+        const nextCtx = nextCanvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const levelDisplay = document.getElementById('level');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const overlay = document.getElementById('gameOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const startBtn = document.getElementById('startBtn');
+
+        const GRID_WIDTH = 10;
+        const GRID_HEIGHT = 20;
+        const CELL_SIZE = 30;
+
+        const COLORS = [
+            [255, 255, 255],
+            [0, 255, 255],
+            [255, 255, 0],
+            [128, 0, 128],
+            [0, 255, 0],
+            [255, 0, 0],
+            [0, 0, 255],
+            [255, 128, 0]
+        ];
+
+        const SHAPES = [
+            [],
+            [[1, 1, 1, 1]],
+            [[1, 1], [1, 1]],
+            [[1, 1, 1], [0, 1, 0]],
+            [[1, 1, 1], [1, 0, 0]],
+            [[1, 1, 1], [0, 0, 1]],
+            [[1, 1, 1], [0, 1, 1]],
+            [[1, 1, 1], [1, 1, 0]]
+        ];
+
+        let grid = [];
+        let currentPiece = null;
+        let nextPiece = null;
+        let score = 0;
+        let level = 1;
+        let paused = false;
+        let gameOver = false;
+        let gameStarted = false;
+        let fallSpeed = 500;
+        let lastFallTime = 0;
+        let animationId = null;
+        let lockedPositions = {};
+
+        class Tetromino {
+            constructor(shapeId) {
+                this.shapeId = shapeId;
+                this.x = Math.floor(GRID_WIDTH / 2) - Math.floor(SHAPES[shapeId][0].length / 2);
+                this.y = 0;
+                this.shape = SHAPES[shapeId].map(row => [...row]);
+                this.color = COLORS[shapeId];
+            }
+
+            rotate() {
+                const rotated = this.shape[0].map((_, i) => 
+                    this.shape.map(row => row[i]).reverse()
+                );
+                this.shape = rotated;
+            }
+        }
+
+        function initGrid() {
+            grid = [];
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                grid[y] = [];
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    grid[y][x] = 0;
+                }
+            }
+        }
+
+        function drawCell(ctx, x, y, color, size = CELL_SIZE) {
+            ctx.fillStyle = `rgb(${color.join(',')})`;
+            ctx.fillRect(x * size, y * size, size, size);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x * size, y * size, size, size);
+        }
+
+        function drawGrid() {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    if (grid[y][x] !== 0) {
+                        drawCell(ctx, x, y, COLORS[grid[y][x]]);
+                    } else {
+                        ctx.strokeStyle = '#ddd';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    }
+                }
+            }
+        }
+
+        function drawPiece(piece, context = ctx, offsetX = 0, offsetY = 0, cellSize = CELL_SIZE) {
+            if (!piece) return;
+            
+            for (let y = 0; y < piece.shape.length; y++) {
+                for (let x = 0; x < piece.shape[y].length; x++) {
+                    if (piece.shape[y][x] === 1) {
+                        drawCell(context, piece.x + x + offsetX, piece.y + y + offsetY, piece.color, cellSize);
+                    }
+                }
+            }
+        }
+
+        function drawNextPiece() {
+            nextCtx.fillStyle = '#fff';
+            nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            
+            if (nextPiece) {
+                const offsetX = (nextCanvas.width / CELL_SIZE - nextPiece.shape[0].length) / 2;
+                const offsetY = (nextCanvas.height / CELL_SIZE - nextPiece.shape.length) / 2;
+                
+                for (let y = 0; y < nextPiece.shape.length; y++) {
+                    for (let x = 0; x < nextPiece.shape[y].length; x++) {
+                        if (nextPiece.shape[y][x] === 1) {
+                            drawCell(nextCtx, x + offsetX, y + offsetY, nextPiece.color);
+                        }
+                    }
+                }
+            }
+        }
+
+        function isValidPosition(piece, offsetX = 0, offsetY = 0) {
+            for (let y = 0; y < piece.shape.length; y++) {
+                for (let x = 0; x < piece.shape[y].length; x++) {
+                    if (piece.shape[y][x] === 1) {
+                        const newX = piece.x + x + offsetX;
+                        const newY = piece.y + y + offsetY;
+                        
+                        if (newX < 0 || newX >= GRID_WIDTH || newY >= GRID_HEIGHT) {
+                            return false;
+                        }
+                        
+                        if (newY >= 0 && grid[newY][newX] !== 0) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        function lockPiece() {
+            for (let y = 0; y < currentPiece.shape.length; y++) {
+                for (let x = 0; x < currentPiece.shape[y].length; x++) {
+                    if (currentPiece.shape[y][x] === 1) {
+                        const newX = currentPiece.x + x;
+                        const newY = currentPiece.y + y;
+                        
+                        if (newY < 0) {
+                            endGame();
+                            return;
+                        }
+                        
+                        grid[newY][newX] = currentPiece.shapeId;
+                    }
+                }
+            }
+            
+            clearRows();
+            spawnPiece();
+        }
+
+        function clearRows() {
+            let cleared = 0;
+            
+            for (let y = GRID_HEIGHT - 1; y >= 0; y--) {
+                let full = true;
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    if (grid[y][x] === 0) {
+                        full = false;
+                        break;
+                    }
+                }
+                
+                if (full) {
+                    cleared++;
+                    for (let yy = y; yy > 0; yy--) {
+                        for (let x = 0; x < GRID_WIDTH; x++) {
+                            grid[yy][x] = grid[yy - 1][x];
+                        }
+                    }
+                    for (let x = 0; x < GRID_WIDTH; x++) {
+                        grid[0][x] = 0;
+                    }
+                    y++;
+                }
+            }
+            
+            if (cleared > 0) {
+                score += cleared * 10 * level;
+                level = Math.floor(score / 100) + 1;
+                fallSpeed = Math.max(100, 500 - (level - 1) * 30);
+                updateUI();
+            }
+        }
+
+        function spawnPiece() {
+            currentPiece = nextPiece;
+            nextPiece = new Tetromino(Math.floor(Math.random() * 7) + 1);
+            drawNextPiece();
+            
+            if (!isValidPosition(currentPiece)) {
+                endGame();
+            }
+        }
+
+        function updateUI() {
+            scoreDisplay.textContent = score;
+            levelDisplay.textContent = level;
+        }
+
+        function endGame() {
+            gameOver = true;
+            overlayTitle.textContent = '游戏结束!';
+            startBtn.textContent = '重新开始';
+            overlay.classList.remove('hidden');
+        }
+
+        function startGame() {
+            gameOver = false;
+            paused = false;
+            score = 0;
+            level = 1;
+            fallSpeed = 500;
+            lockedPositions = {};
+            
+            initGrid();
+            spawnPiece();
+            updateUI();
+            pauseBtn.classList.remove('paused');
+            pauseBtn.textContent = '暂停';
+            
+            overlay.classList.add('hidden');
+            
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            
+            gameStarted = true;
+            lastFallTime = performance.now();
+            gameLoop();
+        }
+
+        function togglePause() {
+            if (!gameStarted || gameOver) return;
+            
+            paused = !paused;
+            pauseBtn.classList.toggle('paused', paused);
+            pauseBtn.textContent = paused ? '继续' : '暂停';
+        }
+
+        function gameLoop(timestamp = 0) {
+            if (gameOver) return;
+            
+            if (!paused) {
+                if (timestamp - lastFallTime > fallSpeed) {
+                    if (isValidPosition(currentPiece, 0, 1)) {
+                        currentPiece.y++;
+                    } else {
+                        lockPiece();
+                    }
+                    lastFallTime = timestamp;
+                }
+                
+                drawGrid();
+                if (currentPiece && !gameOver) {
+                    drawPiece(currentPiece);
+                }
+            }
+            
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function handleKeyPress(e) {
+            if (!gameStarted) {
+                startGame();
+                return;
+            }
+            
+            if (e.code === 'Space') {
+                e.preventDefault();
+                togglePause();
+                return;
+            }
+            
+            if (paused || gameOver) return;
+            
+            switch (e.code) {
+                case 'ArrowLeft':
+                    if (isValidPosition(currentPiece, -1, 0)) {
+                        currentPiece.x--;
+                    }
+                    break;
+                case 'ArrowRight':
+                    if (isValidPosition(currentPiece, 1, 0)) {
+                        currentPiece.x++;
+                    }
+                    break;
+                case 'ArrowDown':
+                    if (isValidPosition(currentPiece, 0, 1)) {
+                        currentPiece.y++;
+                    }
+                    break;
+                case 'ArrowUp':
+                    const originalShape = currentPiece.shape.map(row => [...row]);
+                    currentPiece.rotate();
+                    if (!isValidPosition(currentPiece)) {
+                        currentPiece.shape = originalShape;
+                    }
+                    break;
+            }
+        }
+
+        pauseBtn.addEventListener('click', togglePause);
+        startBtn.addEventListener('click', startGame);
+        document.addEventListener('keydown', handleKeyPress);
+
+        initGrid();
+        drawGrid();
+    </script>
+</body>
+</html>
